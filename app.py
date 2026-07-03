@@ -11,7 +11,7 @@ HOME_LOCATION = "120.086700,30.334703"
 HOME_ADDRESS = "浙江省杭州市余杭区西田城"
 
 LLM_CLIENT = OpenAI(
-    api_key="sk-4b678a7de6d34b878356518397592170",
+    api_key="-------",
     base_url="https://dashscope.aliyuncs.com/compatible-mode/v1"
 )
 LLM_MODEL = "qwen2.5-32b-instruct"
