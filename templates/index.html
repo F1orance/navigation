@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>西田城向导机器人</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: #f0f4f8; min-height: 100vh; display: flex; justify-content: center;
+  }
+  .container { width: 100%; max-width: 720px; min-height: 100vh; display: flex; flex-direction: column; background: #fff; }
+
+  /* Header */
+  .header {
+    background: linear-gradient(135deg, #1677ff 0%, #0958d9 100%);
+    color: #fff; padding: 20px 24px; text-align: center;
+  }
+  .header h1 { font-size: 22px; font-weight: 600; }
+  .header .location { font-size: 13px; opacity: 0.85; margin-top: 6px; }
+  .header .location span { background: rgba(255,255,255,0.2); padding: 2px 10px; border-radius: 10px; }
+
+  /* Chat Area */
+  .chat { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+  .chat::-webkit-scrollbar { width: 4px; }
+  .chat::-webkit-scrollbar-thumb { background: #d9d9d9; border-radius: 2px; }
+
+  /* Message Bubbles */
+  .msg { max-width: 90%; animation: fadeIn 0.3s ease; }
+  .msg.user { align-self: flex-end; }
+  .msg.robot { align-self: flex-start; }
+  .msg .bubble {
+    padding: 12px 16px; border-radius: 16px; line-height: 1.6; font-size: 15px; word-break: break-word;
+  }
+  .msg.user .bubble { background: #1677ff; color: #fff; border-bottom-right-radius: 4px; }
+  .msg.robot .bubble { background: #f5f5f5; color: #333; border-bottom-left-radius: 4px; }
+
+  /* Route Card */
+  .route-card {
+    background: #fff; border: 1px solid #e8e8e8; border-radius: 12px; padding: 16px;
+    margin-top: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  }
+
+  /* Tabs */
+  .route-tabs {
+    display: flex; gap: 0; margin-bottom: 12px; border-radius: 10px;
+    overflow: hidden; border: 1px solid #e8e8e8;
+  }
+  .route-tab {
+    flex: 1; padding: 10px 0; text-align: center; font-size: 13px; font-weight: 500;
+    cursor: pointer; background: #fafafa; color: #999; border: none;
+    transition: all 0.2s; position: relative;
+  }
+  .route-tab:not(:last-child) { border-right: 1px solid #e8e8e8; }
+  .route-tab.active { background: #1677ff; color: #fff; }
+  .route-tab .tab-icon { font-size: 18px; display: block; margin-bottom: 2px; }
+  .route-tab .tab-label { font-size: 11px; }
+  .route-tab .tab-summary { font-size: 10px; opacity: 0.8; margin-top: 1px; }
+
+  /* Route Summary */
+  .route-summary {
+    display: flex; align-items: center; gap: 12px; padding-bottom: 12px;
+    border-bottom: 1px dashed #e8e8e8; margin-bottom: 12px;
+  }
+  .route-icon { font-size: 36px; }
+  .route-info { flex: 1; }
+  .route-info .time { font-size: 24px; font-weight: 700; color: #1677ff; }
+  .route-info .dist { font-size: 13px; color: #999; margin-top: 2px; }
+
+  /* Steps */
+  .steps { display: flex; flex-direction: column; gap: 8px; }
+  .step {
+    display: flex; gap: 10px; font-size: 14px; color: #555; padding: 6px 0;
+    border-bottom: 1px solid #fafafa;
+  }
+  .step:last-child { border-bottom: none; }
+  .step-num {
+    width: 24px; height: 24px; border-radius: 50%; background: #e6f4ff;
+    color: #1677ff; font-size: 12px; font-weight: 600; display: flex;
+    align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px;
+  }
+  .step-text { flex: 1; }
+  .step-detail { font-size: 12px; color: #999; margin-top: 2px; }
+
+  /* Transit Segments */
+  .segments { display: flex; flex-direction: column; gap: 0; }
+  .segment {
+    display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid #f5f5f5;
+    align-items: flex-start;
+  }
+  .segment:last-child { border-bottom: none; }
+  .seg-icon {
+    font-size: 22px; width: 28px; text-align: center; flex-shrink: 0;
+  }
+  .seg-info { flex: 1; }
+  .seg-name { font-size: 14px; font-weight: 600; color: #333; }
+  .seg-route { font-size: 12px; color: #666; margin-top: 2px; }
+  .seg-extra { font-size: 11px; color: #999; margin-top: 2px; }
+
+  /* Transit badge */
+  .transit-badge {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    font-size: 11px; font-weight: 600; margin-right: 4px;
+  }
+  .badge-subway { background: #fff2f0; color: #ff4d4f; }
+  .badge-bus { background: #fff7e6; color: #fa8c16; }
+  .badge-walk { background: #f6ffed; color: #52c41a; }
+
+  /* Empty state */
+  .route-empty { text-align: center; padding: 20px; color: #bbb; font-size: 13px; }
+  .route-empty .empty-icon { font-size: 32px; margin-bottom: 6px; }
+
+  /* POI List */
+  .poi-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .poi-tag {
+    display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px;
+    background: #fff; border: 1px solid #e8e8e8; border-radius: 20px;
+    font-size: 13px; color: #333; white-space: nowrap;
+  }
+  .poi-tag .icon { font-size: 16px; }
+  .poi-tag .dist { font-size: 11px; color: #999; }
+  .section-title { font-size: 14px; font-weight: 600; color: #333; margin-bottom: 6px; margin-top: 4px; }
+
+  /* Input Area */
+  .input-area {
+    padding: 16px 20px 20px; background: #fff; border-top: 1px solid #f0f0f0;
+    display: flex; gap: 10px;
+  }
+  .input-area input {
+    flex: 1; padding: 12px 16px; border: 2px solid #e8e8e8; border-radius: 24px;
+    font-size: 15px; outline: none; transition: border-color 0.2s;
+  }
+  .input-area input:focus { border-color: #1677ff; }
+  .input-area button {
+    width: 48px; height: 48px; border-radius: 50%; border: none;
+    background: #1677ff; color: #fff; font-size: 20px; cursor: pointer;
+    flex-shrink: 0; transition: background 0.2s;
+  }
+  .input-area button:hover { background: #0958d9; }
+  .input-area button:disabled { background: #d9d9d9; cursor: not-allowed; }
+
+  /* Hints */
+  .hints { display: flex; gap: 8px; padding: 0 20px 8px; flex-wrap: wrap; }
+  .hint {
+    padding: 6px 14px; background: #f0f5ff; color: #1677ff; border-radius: 16px;
+    font-size: 13px; cursor: pointer; border: 1px solid transparent;
+    transition: all 0.2s; white-space: nowrap;
+  }
+  .hint:hover { border-color: #1677ff; background: #e6f4ff; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .loading { display: inline-flex; gap: 4px; padding: 12px 16px; }
+  .loading span {
+    width: 8px; height: 8px; border-radius: 50%; background: #bbb;
+    animation: bounce 1.2s infinite;
+  }
+  .loading span:nth-child(2) { animation-delay: 0.2s; }
+  .loading span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce {
+    0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+    40% { transform: scale(1); opacity: 1; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>西田城导航向导</h1>
+    <div class="location">📍 当前位置：<span>{{ home_address }}</span></div>
+  </div>
+
+  <div class="chat" id="chat">
+    <div class="msg robot">
+      <div class="bubble">
+        你好！我是西田城导航向导 🤖<br>
+        你可以问我：<br>
+        · "我要去西湖怎么走"<br>
+        · "附近有什么好吃的"<br>
+        · "周边有什么景点"<br>
+        · "麦当劳在哪"
+      </div>
+    </div>
+  </div>
+
+  <div class="hints" id="hints">
+    <span class="hint" onclick="ask('附近有什么好吃的')">🍜 附近美食</span>
+    <span class="hint" onclick="ask('周边有什么好玩的')">🏞️ 周边景点</span>
+    <span class="hint" onclick="ask('我想去西湖')">🛶 去西湖</span>
+    <span class="hint" onclick="ask('附近有什么逛街的地方')">🛍️ 附近购物</span>
+  </div>
+
+  <div class="input-area">
+    <input type="text" id="queryInput" placeholder="输入你想去的地方或想问的问题…" onkeypress="if(event.key==='Enter')submitQuery()">
+    <button onclick="submitQuery()" id="sendBtn">➤</button>
+  </div>
+</div>
+
+<script>
+function submitQuery() {
+  const input = document.getElementById('queryInput');
+  const query = input.value.trim();
+  if (!query) return;
+  input.value = '';
+  ask(query);
+}
+
+async function ask(query) {
+  const chat = document.getElementById('chat');
+  const btn = document.getElementById('sendBtn');
+  appendMsg('user', query);
+  const loadId = appendLoading();
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query })
+    });
+    const data = await res.json();
+    removeLoading(loadId);
+    renderResult(data);
+  } catch(e) {
+    removeLoading(loadId);
+    appendMsg('robot', '抱歉，服务暂时不可用，请稍后重试');
+  }
+  btn.disabled = false;
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function appendMsg(role, text) {
+  const chat = document.getElementById('chat');
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  div.innerHTML = `<div class="bubble">${text}</div>`;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function appendHtml(role, html) {
+  const chat = document.getElementById('chat');
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  div.innerHTML = html;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function appendLoading() {
+  const chat = document.getElementById('chat');
+  const div = document.createElement('div');
+  div.className = 'msg robot';
+  div.id = 'loading-msg';
+  div.innerHTML = '<div class="bubble"><div class="loading"><span></span><span></span><span></span></div></div>';
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return 'loading-msg';
+}
+
+function removeLoading(id) {
+  const el = document.getElementById(id);
+  if (el) el.remove();
+}
+
+function getTypeIcon(type) {
+  if (type.includes('餐饮')) return '🍜';
+  if (type.includes('风景') || type.includes('公园') || type.includes('景点')) return '🏞️';
+  if (type.includes('购物') || type.includes('商场')) return '🛍️';
+  return '📍';
+}
+
+function formatDistance(m) {
+  m = parseInt(m);
+  if (m >= 1000) return (m / 1000).toFixed(1) + ' 公里';
+  return m + ' 米';
+}
+
+// ============ 路线渲染 ============
+
+function buildRouteTabs(routes, msgId) {
+  const modes = [
+    { key: 'driving', icon: '🚗', label: '驾车' },
+    { key: 'walking', icon: '🚶', label: '步行' },
+    { key: 'transit', icon: '🚌', label: '公交' },
+  ];
+
+  let html = '<div class="route-tabs">';
+  modes.forEach((m, i) => {
+    const r = routes[m.key];
+    const summary = r ? `${r.duration}分钟` : '—';
+    const active = (i === 0) ? ' active' : '';
+    html += `<div class="route-tab${active}" onclick="switchTab('${msgId}', '${m.key}')">
+      <span class="tab-icon">${m.icon}</span>
+      <span class="tab-label">${m.label}</span>
+      <span class="tab-summary">${summary}</span>
+    </div>`;
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderRoutePanel(mode, route) {
+  if (!route) {
+    return `<div class="route-empty"><div class="empty-icon">📍</div>无可用的${mode}路线</div>`;
+  }
+
+  let html = '';
+
+  // 驾车 / 步行：显示步骤
+  if (mode === 'driving' || mode === 'walking') {
+    html += `<div class="route-summary">
+      <div class="route-info">
+        <div class="time">约 ${route.duration} 分钟</div>
+        <div class="dist">全程 ${formatDistance(route.distance)}</div>
+      </div></div>`;
+    html += `<div class="section-title">📋 详细步骤</div>`;
+    html += `<div class="steps">`;
+    route.steps.forEach((s, i) => {
+      html += `<div class="step">
+        <div class="step-num">${i + 1}</div>
+        <div class="step-text">
+          <div>${s.instruction}</div>
+          <div class="step-detail">${formatDistance(s.distance)} · ${s.duration > 0 ? s.duration + ' 分钟' : '不到1分钟'}</div>
+        </div>
+      </div>`;
+    });
+    html += `</div>`;
+  }
+
+  // 公共交通：显示段
+  if (mode === 'transit') {
+    html += `<div class="route-summary">
+      <div class="route-info">
+        <div class="time">约 ${route.duration} 分钟</div>
+        <div class="dist">全程 ${formatDistance(route.distance)}${route.cost ? ' · 票价 ¥' + route.cost : ''}</div>
+      </div></div>`;
+    html += `<div class="section-title">🚌 换乘方案</div>`;
+    html += `<div class="segments">`;
+    route.segments.forEach(seg => {
+      if (seg.type === 'transit') {
+        const badgeClass = seg.type_name.includes('地铁') ? 'badge-subway' : 'badge-bus';
+        html += `<div class="segment">
+          <div class="seg-icon">${seg.type_name.includes('地铁') ? '🚇' : '🚌'}</div>
+          <div class="seg-info">
+            <div class="seg-name"><span class="transit-badge ${badgeClass}">${seg.type_name || '公交'}</span>${seg.name}</div>
+            <div class="seg-route">${seg.departure} → ${seg.arrival}</div>
+            <div class="seg-extra">${seg.station_count} 站 · ${seg.duration} 分钟</div>
+          </div>
+        </div>`;
+      } else {
+        html += `<div class="segment">
+          <div class="seg-icon">🚶</div>
+          <div class="seg-info">
+            <div class="seg-name">步行</div>
+            <div class="seg-route">${seg.instruction || ''}</div>
+            <div class="seg-extra">${formatDistance(seg.distance)} · ${seg.duration} 分钟</div>
+          </div>
+        </div>`;
+      }
+    });
+    html += `</div>`;
+  }
+
+  return html;
+}
+
+function switchTab(msgId, mode) {
+  const msg = document.getElementById(msgId);
+  const tabs = msg.querySelectorAll('.route-tab');
+  tabs.forEach(t => t.classList.remove('active'));
+  // 找到对应 tab 并激活
+  const modeIndex = { driving: 0, walking: 1, transit: 2 };
+  tabs[modeIndex[mode]].classList.add('active');
+
+  const panel = msg.querySelector('.route-panel');
+  const routes = msg._routes;
+  panel.innerHTML = renderRoutePanel(mode, routes[mode]);
+}
+
+// ============ 主渲染 ============
+
+function renderResult(data) {
+  if (data.type === 'not_found') {
+    appendMsg('robot', `抱歉，没找到"<b>${data.query}</b>"相关的位置<br>换个关键词试试？`);
+    return;
+  }
+
+  // 周边搜索
+  if (data.type === 'nearby') {
+    let html = `<div class="bubble">`;
+    if (data.summary) {
+      html += `<div style="font-size:14px;line-height:1.8;margin-bottom:10px">💬 ${data.summary}</div>`;
+    } else {
+      html += `附近有哪些好去处？我给你找了这些 👇`;
+    }
+    html += `<div class="route-card">`;
+    html += `<div class="section-title">📍 西田城周边推荐</div>`;
+    html += `<div class="step" style="margin-top:8px"><div class="step-text">`;
+    if (data.pois && data.pois.length > 0) {
+      data.pois.forEach(p => {
+        html += `<div style="margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid #f5f5f5">
+          <div style="font-weight:600">${getTypeIcon(p.type)} ${p.name}</div>
+          <div style="font-size:12px;color:#999;margin-top:2px">${p.address || ''}</div>
+          <div style="font-size:12px;color:#1677ff;margin-top:2px">🚗 ${p.drive_time || '?'} 分钟 · ${p.drive_distance || '?'} 米</div>
+        </div>`;
+      });
+    } else {
+      html += `<div style="color:#999;font-size:14px">附近暂无搜索结果，试试其他关键词~</div>`;
+    }
+    html += `</div></div></div></div>`;
+    appendHtml('robot', html);
+    return;
+  }
+
+  // 目的地导航
+  if (data.type === 'navigation') {
+    const msgId = 'msg-' + Date.now();
+    let html = `<div class="bubble">`;
+    if (data.summary) {
+      html += `<div style="font-size:14px;line-height:1.8;margin-bottom:10px">💬 ${data.summary}</div>`;
+    }
+    html += `去 <b>${data.destination_name}</b> 的路线如下 👇`;
+
+    if (data.routes) {
+      const routes = data.routes;
+      html += `<div class="route-card" id="${msgId}">`;
+      html += buildRouteTabs(routes, msgId);
+
+      // 默认显示驾车
+      html += `<div class="route-panel">`;
+      html += renderRoutePanel('driving', routes.driving);
+      html += `</div></div>`;
+    } else {
+      html += `<div style="color:#999;margin-top:8px">无法规划路线</div>`;
+    }
+
+    // 目的地周边
+    if (data.nearby_dest && data.nearby_dest.length > 0) {
+      html += `<div style="margin-top:12px"><span style="font-weight:600">到了之后可以看看：</span></div>`;
+      html += `<div class="poi-list">`;
+      data.nearby_dest.forEach(p => {
+        html += `<div class="poi-tag">
+          <span class="icon">${getTypeIcon(p.type)}</span>
+          <span>${p.name}</span>
+          <span class="dist">${p.distance}米</span>
+        </div>`;
+      });
+      html += `</div>`;
+    }
+
+    html += `</div>`;
+
+    // 把 routes 数据挂在 DOM 上供 tab 切换使用
+    const chat = document.getElementById('chat');
+    const div = document.createElement('div');
+    div.className = 'msg robot';
+    div.innerHTML = html;
+    // 注入数据
+    const card = div.querySelector('.route-card');
+    if (card) {
+      card._routes = data.routes;
+    }
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+    return;
+  }
+
+  appendMsg('robot', '收到你的问题了，但我暂时不知道怎么回答<br>试试问我具体的去处，比如"去西湖"或"附近有什么好吃的"~');
+}
+</script>
+</body>
+</html>
